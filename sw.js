@@ -1,9 +1,10 @@
-const CACHE_NAME = 'gymlog-v4';
+const CACHE_NAME = 'gymlog-v5';
 const ASSETS = [
   './',
   './index.html',
   './app.js',
   './manifest.json'
+  './icon.png'
 ];
 
 self.addEventListener('install', (event) => {
