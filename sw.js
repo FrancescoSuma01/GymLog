@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gymlog-v1';
+const CACHE_NAME = 'gymlog-v2';
 const ASSETS = [
   './',
   './index.html',
