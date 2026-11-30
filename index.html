@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="GymLog" />
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="manifest" href="manifest.json" />
+  <title>GymLog - Diario Allenamento</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-alt: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-dark: #0284c7;
+      --green: #22c55e;
+      --red: #ef4444;
+      --yellow: #eab308;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 84px;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: rgba(15, 23, 42, 0.92);
+      backdrop-filter: blur(10px);
+      padding: calc(env(safe-area-inset-top) + 12px) 16px 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    header h1 { margin: 0; font-size: 1.2rem; }
+    .badge-offline {
+      font-size: 0.75rem;
+      padding: 4px 8px;
+      border-radius: 999px;
+      background: #1e293b;
+      color: var(--green);
+      border: 1px solid var(--border);
+    }
+    main { padding: 16px; max-width: 600px; margin: 0 auto; }
+    .view { display: none; }
+    .view.active { display: block; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .card h2 { margin: 0 0 12px; font-size: 1.05rem; color: var(--accent); }
+    label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 6px; }
+    input, select, textarea {
+      width: 100%;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 1rem;
+      margin-bottom: 12px;
+    }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+    button.primary {
+      width: 100%;
+      padding: 14px;
+      border: none;
+      border-radius: 12px;
+      background: var(--accent);
+      color: #0f172a;
+      font-weight: 700;
+      font-size: 1rem;
+      cursor: pointer;
+    }
+    button.primary:active { background: var(--accent-dark); color: #fff; }
+    button.secondary {
+      padding: 10px 14px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--card-alt);
+      color: var(--text);
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+    .set-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .set-item:last-child { border-bottom: none; }
+    .set-title { font-weight: 600; }
+    .set-meta { font-size: 0.85rem; color: var(--muted); margin-top: 2px; }
+    .tag {
+      display: inline-block;
+      font-size: 0.72rem;
+      padding: 2px 7px;
+      border-radius: 6px;
+      margin-left: 6px;
+      font-weight: 600;
+    }
+    .tag-warmup { background: #334155; color: #cbd5e1; }
+    .tag-up { background: rgba(34, 197, 94, 0.18); color: var(--green); }
+    .tag-down { background: rgba(239, 68, 68, 0.18); color: var(--red); }
+    .tag-eq { background: rgba(234, 179, 8, 0.18); color: var(--yellow); }
+    .btn-del {
+      background: transparent;
+      border: none;
+      color: var(--red);
+      font-size: 1.1rem;
+      padding: 6px 10px;
+      cursor: pointer;
+    }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .stat-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      text-align: center;
+    }
+    .stat-val { font-size: 1.15rem; font-weight: 700; }
+    .stat-lbl { font-size: 0.75rem; color: var(--muted); margin-top: 2px; }
+    nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: var(--card);
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    nav button {
+      background: none;
+      border: none;
+      color: var(--muted);
+      padding: 12px 6px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    nav button.active { color: var(--accent); }
+    .hint { font-size: 0.8rem; color: var(--muted); margin-top: -6px; margin-bottom: 12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>GymLog</h1>
+    <span class="badge-offline" id="netStatus">Offline Pronto</span>
+  </header>
+
+  <main>
+    <!-- VISTA 1: ALLENAMENTO -->
+    <section id="view-log" class="view active">
+      <div class="card">
+        <h2>Registra Serie</h2>
+        <label for="exercise">Esercizio</label>
+        <input id="exercise" list="exerciseList" placeholder="Es. Panca piana bilanciere" autocomplete="off" />
+        <datalist id="exerciseList"></datalist>
+
+        <div class="row">
+          <div>
+            <label for="weight">Carico (kg)</label>
+            <input id="weight" type="number" inputmode="decimal" step="0.5" placeholder="60" />
+          </div>
+          <div>
+            <label for="reps">Ripetizioni</label>
+            <input id="reps" type="number" inputmode="numeric" step="1" placeholder="8" />
+          </div>
+        </div>
+
+        <div class="row">
+          <div>
+            <label for="rpe">Fatica RPE (1-10)</label>
+            <input id="rpe" type="number" inputmode="decimal" step="0.5" min="1" max="10" placeholder="8" />
+          </div>
+          <div>
+            <label for="setType">Tipo serie</label>
+            <select id="setType">
+              <option value="working" selected>Allenante</option>
+              <option value="warmup">Riscaldamento</option>
+              <option value="failure">Cedimento / Extra</option>
+            </select>
+          </div>
+        </div>
+
+        <label for="notes">Note (opzionale)</label>
+        <input id="notes" type="text" placeholder="Es. fermo al petto, recupero 2'" />
+
+        <button class="primary" id="btnAddSet">+ Salva Serie</button>
+      </div>
+
+      <div class="card">
+        <h2>Sessione di oggi (<span id="todayDateLabel"></span>)</h2>
+        <div id="todaySetsList"></div>
+      </div>
+    </section>
+
+    <!-- VISTA 2: REPORT SETTIMANALE -->
+    <section id="view-report" class="view">
+      <div class="card">
+        <h2>Report Settimanale</h2>
+        <label for="weekSelect">Settimana analizzata (confronto con la precedente)</label>
+        <select id="weekSelect"></select>
+        <p class="hint">Le serie di riscaldamento sono escluse dal calcolo dei progressi.</p>
+
+        <div class="stats-grid" id="weekSummaryGrid"></div>
+        <div id="reportDetails"></div>
+      </div>
+    </section>
+
+    <!-- VISTA 3: STORICO E BACKUP -->
+    <section id="view-backup" class="view">
+      <div class="card">
+        <h2>Backup Dati (Locale)</h2>
+        <p class="hint">I dati restano salvati sul tuo iPhone anche senza rete. Esporta periodicamente un file JSON per sicurezza.</p>
+        <div class="row">
+          <button class="secondary" id="btnExport">Esporta JSON</button>
+          <button class="secondary" id="btnImportTrigger">Importa JSON</button>
+        </div>
+        <input type="file" id="importFile" accept=".json" style="display:none" />
+      </div>
+
+      <div class="card">
+        <h2>Ultime serie registrate</h2>
+        <div id="allHistoryList"></div>
+      </div>
+    </section>
+  </main>
+
+  <nav>
+    <button class="active" data-target="view-log">Allenamento</button>
+    <button data-target="view-report">Report</button>
+    <button data-target="view-backup">Storico / Backup</button>
+  </nav>
+
+  <script src="app.js"></script>
+</body>
+</html>
