@@ -62,7 +62,15 @@
       padding: 16px;
       margin-bottom: 16px;
     }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
     .card h2 { margin: 0 0 12px; font-size: 1.05rem; color: var(--accent); }
+    .card-header h2 { margin: 0; }
     label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 6px; }
     input, select, textarea {
       width: 100%;
@@ -75,7 +83,6 @@
       margin-bottom: 12px;
     }
     .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
     button.primary {
       width: 100%;
       padding: 14px;
@@ -96,6 +103,21 @@
       color: var(--text);
       font-size: 0.9rem;
       cursor: pointer;
+    }
+    button.danger-outline {
+      padding: 8px 12px;
+      border: 1px solid rgba(239, 68, 68, 0.5);
+      border-radius: 10px;
+      background: rgba(239, 68, 68, 0.12);
+      color: #fca5a5;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    button.danger-outline:active {
+      background: var(--red);
+      color: #fff;
     }
     .set-item {
       display: flex;
@@ -214,8 +236,14 @@
       </div>
 
       <div class="card">
-        <h2>Sessione di oggi (<span id="todayDateLabel"></span>)</h2>
-        <div id="todaySetsList"></div>
+        <div class="card-header">
+          <div>
+            <h2>Sessione corrente</h2>
+            <div class="set-meta" id="sessionInfoLabel">Nessuna sessione attiva</div>
+          </div>
+          <button class="danger-outline" id="btnCloseSession" style="display:none;">Chiudi sessione</button>
+        </div>
+        <div id="currentSessionSetsList"></div>
       </div>
     </section>
 
