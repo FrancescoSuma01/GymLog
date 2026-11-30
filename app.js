@@ -1,9 +1,28 @@
 const DB_NAME = 'GymLogDB';
 const DB_VERSION = 1;
 const STORE_NAME = 'sets';
+const ACTIVE_SESSION_KEY = 'gymlog_active_session_id';
 
 let db = null;
 let allSets = [];
+
+// --- GESTIONE SESSIONE ATTIVA ---
+function getActiveSessionId() {
+  return localStorage.getItem(ACTIVE_SESSION_KEY);
+}
+
+function getOrCreateActiveSessionId() {
+  let id = localStorage.getItem(ACTIVE_SESSION_KEY);
+  if (!id) {
+    id = 'sess_' + (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()));
+    localStorage.setItem(ACTIVE_SESSION_KEY, id);
+  }
+  return id;
+}
+
+function clearActiveSession() {
+  localStorage.removeItem(ACTIVE_SESSION_KEY);
+}
 
 // --- INIZIALIZZAZIONE INDEXEDDB ---
 function openDB() {
@@ -79,14 +98,6 @@ function getPreviousWeekISO(mondayISO) {
   return d.toISOString().slice(0, 10);
 }
 
-function isSameDay(ts1, ts2) {
-  const d1 = new Date(ts1);
-  const d2 = new Date(ts2);
-  return d1.getFullYear() === d2.getFullYear() &&
-         d1.getMonth() === d2.getMonth() &&
-         d1.getDate() === d2.getDate();
-}
-
 // --- CALCOLO METRICHE PER ESERCIZIO ---
 function computeExerciseStats(sets) {
   const working = sets.filter(s => s.setType !== 'warmup');
@@ -102,7 +113,7 @@ function computeExerciseStats(sets) {
   working.forEach(s => {
     const w = Number(s.weight) || 0;
     const r = Number(s.reps) || 0;
-    const e1rm = w > 0 ? w * (1 + r / 30) : r; // fallback reps se corpo libero a 0 kg
+    const e1rm = w > 0 ? w * (1 + r / 30) : r;
     if (w > maxWeight) maxWeight = w;
     if (e1rm > bestE1RM) bestE1RM = e1rm;
     totalVolume += (w > 0 ? w * r : r);
@@ -132,7 +143,6 @@ function compareExerciseWeeks(curr, prev) {
   const volDiffPct = prev.totalVolume > 0 ? ((curr.totalVolume - prev.totalVolume) / prev.totalVolume) * 100 : 0;
   const rpeDiff = (curr.avgRpe !== null && prev.avgRpe !== null) ? +(curr.avgRpe - prev.avgRpe).toFixed(1) : 0;
 
-  // Migliorato: sale forza stimata (e1RM) oppure sale il volume a parità/calo di fatica
   if (e1rmDiffPct >= 1.5 || (volDiffPct >= 5 && rpeDiff <= 0.5) || (Math.abs(e1rmDiffPct) < 1.5 && Math.abs(volDiffPct) < 5 && rpeDiff <= -0.7)) {
     const reasons = [];
     if (curr.maxWeight > prev.maxWeight) reasons.push(`carico max ${prev.maxWeight}→${curr.maxWeight} kg`);
@@ -142,7 +152,6 @@ function compareExerciseWeeks(curr, prev) {
     return { status: 'up', label: 'Migliorato', reason: reasons.join(', ') || 'Progressione positiva' };
   }
 
-  // Peggiorato: cala forza stimata o cala volume a parità/aumento fatica
   if (e1rmDiffPct <= -2 || (volDiffPct <= -7 && rpeDiff >= -0.3) || (Math.abs(e1rmDiffPct) < 2 && rpeDiff >= 1.0)) {
     const reasons = [];
     if (curr.maxWeight < prev.maxWeight) reasons.push(`carico max ${prev.maxWeight}→${curr.maxWeight} kg`);
@@ -162,20 +171,31 @@ function renderExerciseAutocomplete() {
   dl.innerHTML = uniqueNames.map(name => `<option value="${escapeHtml(name)}"></option>`).join('');
 }
 
-function renderTodaySets() {
-  const now = Date.now();
-  document.getElementById('todayDateLabel').textContent = new Date(now).toLocaleDateString('it-IT');
-  const todaySets = allSets.filter(s => isSameDay(s.timestamp, now)).reverse();
-  const container = document.getElementById('todaySetsList');
+function renderCurrentSessionSets() {
+  const activeId = getActiveSessionId();
+  const sessionSets = activeId
+    ? allSets.filter(s => s.sessionId === activeId).reverse()
+    : [];
 
-  if (todaySets.length === 0) {
-    container.innerHTML = '<p class="hint">Nessuna serie registrata oggi.</p>';
+  const container = document.getElementById('currentSessionSetsList');
+  const infoLabel = document.getElementById('sessionInfoLabel');
+  const closeBtn = document.getElementById('btnCloseSession');
+
+  if (sessionSets.length === 0) {
+    infoLabel.textContent = 'Inizia aggiungendo la prima serie';
+    closeBtn.style.display = 'none';
+    container.innerHTML = '<p class="hint" style="margin-top:8px;">Nessuna serie nella sessione corrente.</p>';
     return;
   }
 
-  // Calcola numero serie per esercizio nella giornata
+  const startDate = new Date(sessionSets[0].timestamp);
+  const dateStr = startDate.toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' });
+  const timeStr = startDate.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+  infoLabel.textContent = `Avviata il ${dateStr} alle ${timeStr} • ${sessionSets.length} serie`;
+  closeBtn.style.display = 'inline-block';
+
   const counts = {};
-  container.innerHTML = todaySets.map(s => {
+  container.innerHTML = sessionSets.map(s => {
     const key = s.exercise.toLowerCase();
     counts[key] = (counts[key] || 0) + 1;
     const warmupTag = s.setType === 'warmup' ? '<span class="tag tag-warmup">Risc.</span>' : '';
@@ -212,13 +232,16 @@ function renderWeeklyReport() {
   const prevSets = allSets.filter(s => getMondayISO(s.timestamp) === prevWeek);
 
   const workingCurr = currSets.filter(s => s.setType !== 'warmup');
-  const daysTrained = new Set(currSets.map(s => new Date(s.timestamp).toDateString())).size;
+  // Conta le sessioni distinte (usando sessionId, oppure la data per eventuali vecchie serie)
+  const sessionsCount = new Set(
+    currSets.map(s => s.sessionId || new Date(s.timestamp).toDateString())
+  ).size;
   const totalVol = workingCurr.reduce((acc, s) => acc + (Number(s.weight) * Number(s.reps)), 0);
 
   document.getElementById('weekSummaryGrid').innerHTML = `
     <div class="stat-box">
-      <div class="stat-val">${daysTrained}</div>
-      <div class="stat-lbl">Allenamenti</div>
+      <div class="stat-val">${sessionsCount}</div>
+      <div class="stat-lbl">Sessioni</div>
     </div>
     <div class="stat-box">
       <div class="stat-val">${workingCurr.length}</div>
@@ -230,7 +253,6 @@ function renderWeeklyReport() {
     </div>
   `;
 
-  // Raggruppa per esercizio (case-insensitive, mantenendo il nome più recente)
   const exMap = {};
   currSets.forEach(s => {
     const key = s.exercise.trim().toLowerCase();
@@ -252,7 +274,7 @@ function renderWeeklyReport() {
 
   reportContainer.innerHTML = entries.map(item => {
     const cStats = computeExerciseStats(item.curr);
-    if (!cStats) return ''; // solo riscaldamento
+    if (!cStats) return '';
     const pStats = computeExerciseStats(item.prev);
     const cmp = compareExerciseWeeks(cStats, pStats);
 
@@ -298,7 +320,7 @@ function renderAllHistory() {
 
 function refreshUI() {
   renderExerciseAutocomplete();
-  renderTodaySets();
+  renderCurrentSessionSets();
   populateWeekSelector();
   renderWeeklyReport();
   renderAllHistory();
@@ -322,8 +344,11 @@ async function handleAddSet() {
     return;
   }
 
+  const sessionId = getOrCreateActiveSessionId();
+
   const newSet = {
     id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()),
+    sessionId,
     timestamp: Date.now(),
     exercise,
     weight,
@@ -336,7 +361,19 @@ async function handleAddSet() {
   await addSetToDB(newSet);
   allSets = await getAllSetsFromDB();
 
-  // Mantiene esercizio e carico precompilati per la serie successiva!
+  document.getElementById('notes').value = '';
+  refreshUI();
+}
+
+function handleCloseSession() {
+  if (!confirm('Vuoi chiudere la sessione attuale? Le serie restano salvate nello storico e nel report.')) {
+    return;
+  }
+  clearActiveSession();
+  document.getElementById('exercise').value = '';
+  document.getElementById('weight').value = '';
+  document.getElementById('reps').value = '';
+  document.getElementById('rpe').value = '';
   document.getElementById('notes').value = '';
   refreshUI();
 }
@@ -360,6 +397,7 @@ document.querySelectorAll('nav button').forEach(btn => {
 });
 
 document.getElementById('btnAddSet').addEventListener('click', handleAddSet);
+document.getElementById('btnCloseSession').addEventListener('click', handleCloseSession);
 document.getElementById('weekSelect').addEventListener('change', renderWeeklyReport);
 
 // Export / Import JSON
