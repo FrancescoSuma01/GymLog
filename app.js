@@ -4,12 +4,14 @@ const STORE_NAME = 'sets';
 
 const ACTIVE_SESSION_KEY = 'gymlog_active_session_id';
 const ACTIVE_BLOCK_KEY = 'gymlog_active_block';
+const ACTIVE_VIEW_KEY = 'gymlog_active_view';
+const SELECTED_DAY_KEY = 'gymlog_selected_day_index';
 const WEEKLY_FREQ_KEY = 'gymlog_weekly_frequency';
 const WEEKLY_MUSCLES_KEY = 'gymlog_weekly_muscles';
 
 let db = null;
 let allSets = [];
-let selectedDayIndex = 0;
+let selectedDayIndex = parseInt(localStorage.getItem(SELECTED_DAY_KEY) || '0', 10) || 0;
 
 function getWeeklyFrequency() {
   const raw = localStorage.getItem(WEEKLY_FREQ_KEY);
@@ -175,6 +177,7 @@ function renderTrainingDayTabs() {
 function openDayReport(dayIndex) {
   const freq = getWeeklyFrequency() || 1;
   selectedDayIndex = Math.max(0, Math.min(dayIndex, freq - 1));
+  localStorage.setItem(SELECTED_DAY_KEY, String(selectedDayIndex));
   switchView('view-day-report');
 }
 
@@ -187,6 +190,11 @@ function renderDayReport() {
   if (!titleEl || !musclesEl || !selectEl || !statsEl || !blocksEl) return;
 
   const freq = getWeeklyFrequency() || 1;
+  if (selectedDayIndex >= freq) {
+    selectedDayIndex = 0;
+    localStorage.setItem(SELECTED_DAY_KEY, '0');
+  }
+
   const muscles = getWeeklyMuscles();
   titleEl.textContent = `Report · Giorno ${selectedDayIndex + 1}`;
   musclesEl.textContent = muscles[selectedDayIndex]
@@ -694,16 +702,28 @@ function setMenuOpen(isOpen) {
   toggleBtn.setAttribute('aria-expanded', String(isOpen));
 }
 
-function switchView(targetId) {
-  const activeMenuTarget = targetId === 'view-day-report' ? 'view-report' : targetId;
+function switchView(targetId, persist = true) {
+  const validViews = ['view-log', 'view-report', 'view-day-report', 'view-backup', 'view-settings'];
+  const resolvedId = validViews.includes(targetId) ? targetId : 'view-log';
+  const activeMenuTarget = resolvedId === 'view-day-report' ? 'view-report' : resolvedId;
+
+  if (persist) {
+    localStorage.setItem(ACTIVE_VIEW_KEY, resolvedId);
+  }
+
   document.querySelectorAll('#hamburgerMenu button[data-target]').forEach((b) => {
     b.classList.toggle('active', b.dataset.target === activeMenuTarget);
   });
   document.querySelectorAll('.view').forEach((v) => {
-    v.classList.toggle('active', v.id === targetId);
+    v.classList.toggle('active', v.id === resolvedId);
   });
   setMenuOpen(false);
   refreshAllViews();
+}
+
+function restoreSavedView() {
+  const savedView = localStorage.getItem(ACTIVE_VIEW_KEY) || 'view-log';
+  switchView(savedView, false);
 }
 
 function bindEvents() {
@@ -759,6 +779,7 @@ function bindEvents() {
 
 window.addEventListener('DOMContentLoaded', () => {
   bindEvents();
+  restoreSavedView();
   openDB(() => {
     refreshAllViews();
   });

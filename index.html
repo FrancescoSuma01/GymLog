@@ -135,6 +135,11 @@
       background: rgba(56, 189, 248, 0.14);
       color: var(--accent);
     }
+    .hamburger-menu .menu-divider {
+      height: 1px;
+      background: var(--border);
+      margin: 6px 8px;
+    }
 
     main { padding: 16px; max-width: 600px; margin: 0 auto; }
     .view { display: none; }
@@ -366,6 +371,7 @@
   <nav class="hamburger-menu" id="hamburgerMenu" aria-label="Menu principale">
     <button class="active" data-target="view-log">Allenamento</button>
     <button data-target="view-report">Report</button>
+    <div class="menu-divider" role="separator"></div>
     <button data-target="view-backup">Storico / Backup</button>
     <button data-target="view-settings">Impostazioni</button>
   </nav>
