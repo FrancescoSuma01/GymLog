@@ -30,13 +30,13 @@
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background: var(--bg);
       color: var(--text);
-      padding-bottom: 108px;
+      padding-bottom: calc(env(safe-area-inset-bottom) + 24px);
     }
     header {
       position: sticky;
       top: 0;
-      z-index: 10;
-      background: rgba(15, 23, 42, 0.92);
+      z-index: 30;
+      background: rgba(15, 23, 42, 0.94);
       backdrop-filter: blur(10px);
       padding: calc(env(safe-area-inset-top) + 12px) 16px 12px;
       border-bottom: 1px solid var(--border);
@@ -44,7 +44,42 @@
       justify-content: space-between;
       align-items: center;
     }
-    header h1 { margin: 0; font-size: 1.2rem; }
+    .header-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .hamburger-btn {
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--text);
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 4px;
+      padding: 0;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .hamburger-btn:active {
+      background: var(--card-alt);
+    }
+    .hamburger-btn span {
+      display: block;
+      width: 18px;
+      height: 2px;
+      background: var(--text);
+      border-radius: 2px;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 1.2rem;
+      cursor: pointer;
+    }
     .badge-offline {
       font-size: 0.75rem;
       padding: 4px 8px;
@@ -53,6 +88,54 @@
       color: var(--green);
       border: 1px solid var(--border);
     }
+
+    /* MENU HAMBURGER */
+    .menu-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.6);
+      z-index: 20;
+    }
+    .menu-backdrop.open {
+      display: block;
+    }
+    .hamburger-menu {
+      display: none;
+      position: fixed;
+      top: calc(env(safe-area-inset-top) + 64px);
+      left: 16px;
+      width: 230px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 8px;
+      z-index: 40;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+    }
+    .hamburger-menu.open {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .hamburger-menu button {
+      background: transparent;
+      border: none;
+      color: var(--text);
+      text-align: left;
+      padding: 13px 14px;
+      border-radius: 10px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .hamburger-menu button:active,
+    .hamburger-menu button.active {
+      background: rgba(56, 189, 248, 0.14);
+      color: var(--accent);
+    }
+
     main { padding: 16px; max-width: 600px; margin: 0 auto; }
     .view { display: none; }
     .view.active { display: block; }
@@ -121,6 +204,7 @@
       font-weight: 700;
       font-size: 1rem;
       cursor: pointer;
+      touch-action: manipulation;
     }
     button.primary:active { background: var(--accent-dark); color: #fff; }
     button.secondary {
@@ -132,6 +216,7 @@
       font-size: 0.9rem;
       font-weight: 600;
       cursor: pointer;
+      touch-action: manipulation;
     }
     button.danger-outline {
       padding: 8px 12px;
@@ -143,6 +228,7 @@
       font-weight: 600;
       cursor: pointer;
       white-space: nowrap;
+      touch-action: manipulation;
     }
     button.danger-outline:active {
       background: var(--red);
@@ -207,36 +293,28 @@
     }
     .stat-val { font-size: 1.15rem; font-weight: 700; }
     .stat-lbl { font-size: 0.75rem; color: var(--muted); margin-top: 2px; }
-    nav {
-      position: fixed;
-      bottom: 0;
-      left: 0;
-      right: 0;
-      background: var(--card);
-      border-top: 1px solid var(--border);
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      padding-bottom: calc(env(safe-area-inset-bottom) + 8px);
-    }
-    nav button {
-      background: none;
-      border: none;
-      color: var(--muted);
-      padding: 18px 6px;
-      font-size: 0.9rem;
-      font-weight: 600;
-      cursor: pointer;
-      touch-action: manipulation;
-    }
-    nav button.active { color: var(--accent); }
     .hint { font-size: 0.8rem; color: var(--muted); margin-top: -6px; margin-bottom: 12px; }
   </style>
 </head>
 <body>
   <header>
-    <h1>GymLog</h1>
+    <div class="header-left">
+      <button class="hamburger-btn" id="btnMenuToggle" aria-label="Apri menu" aria-expanded="false">
+        <span></span>
+        <span></span>
+        <span></span>
+      </button>
+      <h1 id="appTitle">GymLog</h1>
+    </div>
     <span class="badge-offline" id="netStatus">Offline Pronto</span>
   </header>
+
+  <div class="menu-backdrop" id="menuBackdrop"></div>
+  <nav class="hamburger-menu" id="hamburgerMenu" aria-label="Menu principale">
+    <button class="active" data-target="view-log">Allenamento</button>
+    <button data-target="view-report">Report</button>
+    <button data-target="view-backup">Storico / Backup</button>
+  </nav>
 
   <main>
     <!-- VISTA 1: ALLENAMENTO -->
@@ -247,7 +325,7 @@
         <div class="block-banner" id="activeBlockBanner">
           <div>
             <div class="block-badge" id="activeBlockLabel">Nessun blocco attivo</div>
-            <div class="block-sub" id="activeBlockHint">Salva una serie o premi "Nuovo blocco"</div>
+            <div class="block-sub" id="activeBlockHint">Premi "Nuovo blocco" o salva una serie</div>
           </div>
           <button class="danger-outline" id="btnCloseBlock" style="display:none;">Chiudi blocco</button>
         </div>
@@ -327,19 +405,8 @@
         </div>
         <input type="file" id="importFile" accept=".json" style="display:none" />
       </div>
-
-      <div class="card">
-        <h2>Ultime serie registrate</h2>
-        <div id="allHistoryList"></div>
-      </div>
     </section>
   </main>
-
-  <nav>
-    <button class="active" data-target="view-log">Allenamento</button>
-    <button data-target="view-report">Report</button>
-    <button data-target="view-backup">Storico / Backup</button>
-  </nav>
 
   <script src="app.js"></script>
 </body>

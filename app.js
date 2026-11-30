@@ -365,36 +365,6 @@ function renderReport() {
     .join('');
 }
 
-function renderAllHistory() {
-  const container = document.getElementById('allHistoryList');
-  if (!container) return;
-
-  const recent = [...allSets].reverse().slice(0, 30);
-  if (recent.length === 0) {
-    container.innerHTML = '<div class="set-meta">Nessuna serie salvata.</div>';
-    return;
-  }
-
-  container.innerHTML = recent
-    .map((s) => {
-      const dt = new Date(s.timestamp).toLocaleString('it-IT', {
-        day: '2-digit',
-        month: 'short',
-        hour: '2-digit',
-        minute: '2-digit'
-      });
-      return `
-        <div class="set-item">
-          <div>
-            <div class="set-title">${s.exercise} · ${s.weight} kg × ${s.reps}</div>
-            <div class="set-meta">${dt}${s.notes ? ` · ${s.notes}` : ''}</div>
-          </div>
-          <button class="btn-del" onclick="deleteSet('${s.id}')" aria-label="Elimina">✕</button>
-        </div>`;
-    })
-    .join('');
-}
-
 function exportJSON() {
   const blob = new Blob([JSON.stringify(allSets, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
@@ -438,18 +408,49 @@ function refreshAllViews() {
   renderExerciseSuggestions();
   renderCurrentSession();
   renderReport();
-  renderAllHistory();
+}
+
+function setMenuOpen(isOpen) {
+  const menu = document.getElementById('hamburgerMenu');
+  const backdrop = document.getElementById('menuBackdrop');
+  const toggleBtn = document.getElementById('btnMenuToggle');
+  if (!menu || !backdrop || !toggleBtn) return;
+
+  menu.classList.toggle('open', isOpen);
+  backdrop.classList.toggle('open', isOpen);
+  toggleBtn.setAttribute('aria-expanded', String(isOpen));
+}
+
+function switchView(targetId) {
+  document.querySelectorAll('#hamburgerMenu button[data-target]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.target === targetId);
+  });
+  document.querySelectorAll('.view').forEach((v) => {
+    v.classList.toggle('active', v.id === targetId);
+  });
+  setMenuOpen(false);
+  refreshAllViews();
 }
 
 function bindEvents() {
-  document.querySelectorAll('nav button[data-target]').forEach((btn) => {
+  const toggleBtn = document.getElementById('btnMenuToggle');
+  const backdrop = document.getElementById('menuBackdrop');
+  const menu = document.getElementById('hamburgerMenu');
+
+  toggleBtn?.addEventListener('click', () => {
+    const isOpen = menu?.classList.contains('open');
+    setMenuOpen(!isOpen);
+  });
+
+  backdrop?.addEventListener('click', () => setMenuOpen(false));
+
+  document.getElementById('appTitle')?.addEventListener('click', () => {
+    switchView('view-log');
+  });
+
+  document.querySelectorAll('#hamburgerMenu button[data-target]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const targetId = btn.dataset.target;
-      document.querySelectorAll('nav button').forEach((b) => b.classList.remove('active'));
-      btn.classList.add('active');
-      document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
-      document.getElementById(targetId)?.classList.add('active');
-      refreshAllViews();
+      switchView(btn.dataset.target);
     });
   });
 
