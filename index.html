@@ -72,6 +72,27 @@
     }
     .card h2 { margin: 0 0 12px; font-size: 1.05rem; color: var(--accent); }
     .card-header h2 { margin: 0; }
+    .block-banner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+    }
+    .block-badge {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--accent);
+    }
+    .block-sub {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
     label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 6px; }
     input, select, textarea {
       width: 100%;
@@ -84,6 +105,12 @@
       margin-bottom: 12px;
     }
     .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .actions-row {
+      display: grid;
+      grid-template-columns: 1fr 1.4fr;
+      gap: 10px;
+      align-items: center;
+    }
     button.primary {
       width: 100%;
       padding: 14px;
@@ -97,12 +124,13 @@
     }
     button.primary:active { background: var(--accent-dark); color: #fff; }
     button.secondary {
-      padding: 10px 14px;
+      padding: 12px 14px;
       border: 1px solid var(--border);
-      border-radius: 10px;
+      border-radius: 12px;
       background: var(--card-alt);
       color: var(--text);
       font-size: 0.9rem;
+      font-weight: 600;
       cursor: pointer;
     }
     button.danger-outline {
@@ -119,6 +147,20 @@
     button.danger-outline:active {
       background: var(--red);
       color: #fff;
+    }
+    .block-group {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+      background: rgba(15, 23, 42, 0.45);
+    }
+    .block-group:last-child { margin-bottom: 0; }
+    .block-group-title {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--accent);
+      margin-bottom: 6px;
     }
     .set-item {
       display: flex;
@@ -201,6 +243,15 @@
     <section id="view-log" class="view active">
       <div class="card">
         <h2>Registra Serie</h2>
+
+        <div class="block-banner" id="activeBlockBanner">
+          <div>
+            <div class="block-badge" id="activeBlockLabel">Nessun blocco attivo</div>
+            <div class="block-sub" id="activeBlockHint">Salva una serie o premi "Nuovo blocco"</div>
+          </div>
+          <button class="danger-outline" id="btnCloseBlock" style="display:none;">Chiudi blocco</button>
+        </div>
+
         <label for="exercise">Esercizio</label>
         <input id="exercise" list="exerciseList" placeholder="Es. Panca piana bilanciere" autocomplete="off" />
         <datalist id="exerciseList"></datalist>
@@ -234,7 +285,10 @@
         <label for="notes">Note (opzionale)</label>
         <input id="notes" type="text" placeholder="Es. fermo al petto, recupero 2'" />
 
-        <button class="primary" id="btnAddSet">+ Salva Serie</button>
+        <div class="actions-row">
+          <button class="secondary" id="btnNewBlock">+ Nuovo blocco</button>
+          <button class="primary" id="btnAddSet">+ Salva Serie</button>
+        </div>
       </div>
 
       <div class="card">
