@@ -4,9 +4,287 @@ const STORE_NAME = 'sets';
 
 const ACTIVE_SESSION_KEY = 'gymlog_active_session_id';
 const ACTIVE_BLOCK_KEY = 'gymlog_active_block';
+const ACTIVE_VIEW_KEY = 'gymlog_active_view';
+const SELECTED_DAY_KEY = 'gymlog_selected_day_index';
+const WEEKLY_FREQ_KEY = 'gymlog_weekly_frequency';
+const WEEKLY_MUSCLES_KEY = 'gymlog_weekly_muscles';
 
 let db = null;
 let allSets = [];
+let selectedDayIndex = parseInt(localStorage.getItem(SELECTED_DAY_KEY) || '0', 10) || 0;
+
+function getWeeklyFrequency() {
+  const raw = localStorage.getItem(WEEKLY_FREQ_KEY);
+  const parsed = parseInt(raw || '', 10);
+  return Number.isInteger(parsed) && parsed >= 1 && parsed <= 14 ? parsed : null;
+}
+
+function setWeeklyFrequency(freq) {
+  if (freq && freq >= 1 && freq <= 14) {
+    localStorage.setItem(WEEKLY_FREQ_KEY, String(freq));
+  } else {
+    localStorage.removeItem(WEEKLY_FREQ_KEY);
+  }
+}
+
+function getWeeklyMuscles() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(WEEKLY_MUSCLES_KEY) || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function setWeeklyMuscles(list) {
+  localStorage.setItem(WEEKLY_MUSCLES_KEY, JSON.stringify(list));
+}
+
+function renderMuscleSplitInputs(count, existingValues = []) {
+  const container = document.getElementById('muscleSplitContainer');
+  if (!container) return;
+
+  if (!Number.isInteger(count) || count < 1 || count > 14) {
+    container.innerHTML = '';
+    return;
+  }
+
+  const placeholders = [
+    'Es. Petto, Tricipiti',
+    'Es. Dorso, Bicipiti',
+    'Es. Gambe, Addome',
+    'Es. Spalle, Braccia'
+  ];
+
+  container.innerHTML = Array.from({ length: count }, (_, idx) => {
+    const val = existingValues[idx] || '';
+    const ph = placeholders[idx] || 'Es. Gruppi muscolari del giorno';
+    return `
+      <div class="split-day-box">
+        <label for="muscleDay_${idx}">Giorno ${idx + 1} — Gruppi muscolari</label>
+        <input
+          id="muscleDay_${idx}"
+          class="muscle-day-input"
+          type="text"
+          value="${val.replace(/"/g, '&quot;')}"
+          placeholder="${ph}"
+        />
+      </div>`;
+  }).join('');
+}
+
+function handleFrequencyChange() {
+  const input = document.getElementById('weeklyFrequencyInput');
+  if (!input) return;
+
+  const currentInputs = [...document.querySelectorAll('.muscle-day-input')].map((el) => el.value);
+  const savedMuscles = getWeeklyMuscles();
+  const baseValues = currentInputs.length > 0 ? currentInputs : savedMuscles;
+
+  const val = parseInt(input.value, 10);
+  if (Number.isNaN(val) || val < 1) {
+    renderMuscleSplitInputs(0, baseValues);
+    return;
+  }
+
+  const clamped = Math.min(val, 14);
+  if (val > 14) input.value = String(clamped);
+  renderMuscleSplitInputs(clamped, baseValues);
+}
+
+function renderSettings() {
+  const input = document.getElementById('weeklyFrequencyInput');
+  if (!input) return;
+
+  const freq = getWeeklyFrequency();
+  const savedMuscles = getWeeklyMuscles();
+  input.value = freq !== null ? String(freq) : '';
+  renderMuscleSplitInputs(freq || 0, savedMuscles);
+}
+
+function handleSaveSettings() {
+  const input = document.getElementById('weeklyFrequencyInput');
+  const statusEl = document.getElementById('settingsStatus');
+  if (!input) return;
+
+  const val = parseInt(input.value, 10);
+  if (Number.isNaN(val) || val < 1 || val > 14) {
+    alert('Inserisci un numero di allenamenti a settimana valido (da 1 a 14).');
+    return;
+  }
+
+  const dayInputs = [...document.querySelectorAll('.muscle-day-input')];
+  const musclesByDay = dayInputs.map((el) => el.value.trim());
+
+  setWeeklyFrequency(val);
+  setWeeklyMuscles(musclesByDay);
+
+  if (statusEl) {
+    statusEl.textContent = `Salvati ${val} ${val === 1 ? 'giorno' : 'giorni'} e relativi gruppi muscolari.`;
+    setTimeout(() => {
+      statusEl.textContent = '';
+    }, 2500);
+  }
+  renderReport();
+}
+
+function getSessionsOrdered() {
+  const groups = [];
+  const map = new Map();
+  allSets.forEach((s) => {
+    const sid = s.sessionId || ('day_' + new Date(s.timestamp).toISOString().slice(0, 10));
+    if (!map.has(sid)) {
+      const grp = { sessionId: sid, sets: [], startTs: s.timestamp };
+      map.set(sid, grp);
+      groups.push(grp);
+    }
+    const grp = map.get(sid);
+    grp.sets.push(s);
+    if (s.timestamp < grp.startTs) grp.startTs = s.timestamp;
+  });
+  return groups.sort((a, b) => a.startTs - b.startTs);
+}
+
+function renderTrainingDayTabs() {
+  const tabsEl = document.getElementById('trainingDayTabs');
+  if (!tabsEl) return;
+
+  const freq = getWeeklyFrequency();
+  const muscles = getWeeklyMuscles();
+
+  if (!freq) {
+    tabsEl.innerHTML = '<div class="set-meta">Imposta il numero di allenamenti settimanali in <strong>Impostazioni</strong> per visualizzare i tab dei giorni.</div>';
+    return;
+  }
+
+  tabsEl.innerHTML = Array.from({ length: freq }, (_, idx) => {
+    const m = muscles[idx] || 'Gruppi non impostati';
+    return `
+      <button class="day-tab-btn" type="button" data-day-index="${idx}">
+        <span class="day-tab-title">Giorno ${idx + 1}</span>
+        <span class="day-tab-sub">${m}</span>
+      </button>`;
+  }).join('');
+
+  tabsEl.querySelectorAll('.day-tab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = parseInt(btn.dataset.dayIndex, 10);
+      openDayReport(idx);
+    });
+  });
+}
+
+function openDayReport(dayIndex) {
+  const freq = getWeeklyFrequency() || 1;
+  selectedDayIndex = Math.max(0, Math.min(dayIndex, freq - 1));
+  localStorage.setItem(SELECTED_DAY_KEY, String(selectedDayIndex));
+  switchView('view-day-report');
+}
+
+function renderDayReport() {
+  const titleEl = document.getElementById('dayReportTitle');
+  const musclesEl = document.getElementById('dayReportMuscles');
+  const selectEl = document.getElementById('daySessionSelect');
+  const statsEl = document.getElementById('dayReportStats');
+  const blocksEl = document.getElementById('dayReportBlocks');
+  if (!titleEl || !musclesEl || !selectEl || !statsEl || !blocksEl) return;
+
+  const freq = getWeeklyFrequency() || 1;
+  if (selectedDayIndex >= freq) {
+    selectedDayIndex = 0;
+    localStorage.setItem(SELECTED_DAY_KEY, '0');
+  }
+
+  const muscles = getWeeklyMuscles();
+  titleEl.textContent = `Report · Giorno ${selectedDayIndex + 1}`;
+  musclesEl.textContent = muscles[selectedDayIndex]
+    ? `Gruppi muscolari: ${muscles[selectedDayIndex]}`
+    : 'Gruppi muscolari non impostati';
+
+  const allSessions = getSessionsOrdered();
+  const daySessions = allSessions
+    .filter((_, sIdx) => sIdx % freq === selectedDayIndex)
+    .reverse();
+
+  if (daySessions.length === 0) {
+    selectEl.innerHTML = '<option value="">Nessuna sessione registrata</option>';
+    statsEl.innerHTML = '';
+    blocksEl.innerHTML = '<div class="set-meta">Non ci sono ancora allenamenti associati a questo giorno.</div>';
+    return;
+  }
+
+  const prevVal = selectEl.value;
+  const hasPrev = daySessions.some((s) => s.sessionId === prevVal);
+  const chosenId = hasPrev ? prevVal : daySessions[0].sessionId;
+
+  selectEl.innerHTML = daySessions
+    .map((s) => {
+      const dt = new Date(s.startTs).toLocaleString('it-IT', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+      return `<option value="${s.sessionId}" ${s.sessionId === chosenId ? 'selected' : ''}>${dt} (${s.sets.length} serie)</option>`;
+    })
+    .join('');
+
+  const currentSession = daySessions.find((s) => s.sessionId === selectEl.value) || daySessions[0];
+  const sets = currentSession.sets;
+  const working = sets.filter((s) => s.setType !== 'warmup');
+  const totalVolume = working.reduce((acc, s) => acc + s.weight * s.reps, 0);
+  const maxWeight = working.reduce((max, s) => (s.weight > max ? s.weight : max), 0);
+
+  statsEl.innerHTML = `
+    <div class="stat-box">
+      <div class="stat-val">${sets.length}</div>
+      <div class="stat-lbl">Serie totali</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-val">${Math.round(totalVolume)} kg</div>
+      <div class="stat-lbl">Volume</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-val">${maxWeight} kg</div>
+      <div class="stat-lbl">Carico max</div>
+    </div>
+  `;
+
+  const groups = [];
+  const map = new Map();
+  sets.forEach((s) => {
+    const key = s.blockId || ('legacy_' + s.exercise);
+    if (!map.has(key)) {
+      const grp = { key, title: s.exercise, items: [] };
+      map.set(key, grp);
+      groups.push(grp);
+    }
+    map.get(key).items.push(s);
+  });
+
+  blocksEl.innerHTML = groups
+    .map((grp, idx) => {
+      const rows = grp.items
+        .map((s, sIdx) => {
+          const warmupTag = s.setType === 'warmup' ? '<span class="tag tag-warmup">Risc.</span>' : '';
+          return `
+            <div class="set-item">
+              <div>
+                <div class="set-title">Serie ${sIdx + 1}: ${s.weight} kg × ${s.reps}${s.rpe ? ` · RPE ${s.rpe}` : ''}${warmupTag}</div>
+                <div class="set-meta">${s.notes || ''}</div>
+              </div>
+            </div>`;
+        })
+        .join('');
+      return `
+        <div class="block-group">
+          <div class="block-group-title">Blocco ${idx + 1} · ${grp.title}</div>
+          ${rows}
+        </div>`;
+    })
+    .join('');
+}
 
 function getActiveSessionId() {
   return localStorage.getItem(ACTIVE_SESSION_KEY) || '';
@@ -275,51 +553,51 @@ function renderCurrentSession() {
   renderActiveBlockBanner();
 }
 
-function getWeekKey(ts) {
+function getMonthKey(ts) {
   const d = new Date(ts);
-  const day = d.getDay() || 7;
-  const monday = new Date(d);
-  monday.setHours(0, 0, 0, 0);
-  monday.setDate(d.getDate() - day + 1);
-  return monday.toISOString().slice(0, 10);
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  return `${year}-${month}`;
 }
 
-function formatWeekLabel(mondayStr) {
-  const start = new Date(mondayStr + 'T00:00:00');
-  const end = new Date(start);
-  end.setDate(start.getDate() + 6);
-  const opts = { day: '2-digit', month: 'short' };
-  return `${start.toLocaleDateString('it-IT', opts)} – ${end.toLocaleDateString('it-IT', opts)}`;
+function formatMonthLabel(monthStr) {
+  const [yearStr, monthStrPart] = monthStr.split('-');
+  const d = new Date(Number(yearStr), Number(monthStrPart) - 1, 1);
+  return d.toLocaleDateString('it-IT', { month: 'long', year: 'numeric' });
 }
 
 function renderReport() {
-  const selectEl = document.getElementById('weekSelect');
-  const gridEl = document.getElementById('weekSummaryGrid');
+  renderTrainingDayTabs();
+
+  const selectEl = document.getElementById('monthSelect');
+  const gridEl = document.getElementById('monthSummaryGrid');
   const detailsEl = document.getElementById('reportDetails');
   if (!selectEl || !gridEl || !detailsEl) return;
 
   const workingSets = allSets.filter((s) => s.setType !== 'warmup');
-  const weeks = [...new Set(workingSets.map((s) => getWeekKey(s.timestamp)))].sort().reverse();
+  const months = [...new Set(workingSets.map((s) => getMonthKey(s.timestamp)))].sort().reverse();
 
-  if (weeks.length === 0) {
+  if (months.length === 0) {
     selectEl.innerHTML = '<option value="">Nessun dato disponibile</option>';
     gridEl.innerHTML = '';
-    detailsEl.innerHTML = '<div class="set-meta">Registra almeno una serie allenante per vedere il report.</div>';
+    detailsEl.innerHTML = '<div class="set-meta">Registra almeno una serie allenante per vedere il report mensile.</div>';
     return;
   }
 
-  const currentSelected = selectEl.value && weeks.includes(selectEl.value) ? selectEl.value : weeks[0];
-  selectEl.innerHTML = weeks
-    .map((w) => `<option value="${w}" ${w === currentSelected ? 'selected' : ''}>Settimana ${formatWeekLabel(w)}</option>`)
+  const currentSelected = selectEl.value && months.includes(selectEl.value) ? selectEl.value : months[0];
+  selectEl.innerHTML = months
+    .map((m) => `<option value="${m}" ${m === currentSelected ? 'selected' : ''}>${formatMonthLabel(m)}</option>`)
     .join('');
 
-  const weekSets = workingSets.filter((s) => getWeekKey(s.timestamp) === selectEl.value);
-  const totalVolume = weekSets.reduce((acc, s) => acc + s.weight * s.reps, 0);
-  const totalSessions = new Set(weekSets.map((s) => s.sessionId || getWeekKey(s.timestamp) + '_' + new Date(s.timestamp).getDate())).size;
+  const monthSets = workingSets.filter((s) => getMonthKey(s.timestamp) === selectEl.value);
+  const totalVolume = monthSets.reduce((acc, s) => acc + s.weight * s.reps, 0);
+  const totalSessions = new Set(
+    monthSets.map((s) => s.sessionId || new Date(s.timestamp).toISOString().slice(0, 10))
+  ).size;
 
   gridEl.innerHTML = `
     <div class="stat-box">
-      <div class="stat-val">${weekSets.length}</div>
+      <div class="stat-val">${monthSets.length}</div>
       <div class="stat-lbl">Serie</div>
     </div>
     <div class="stat-box">
@@ -332,11 +610,11 @@ function renderReport() {
     </div>
   `;
 
-  const prevWeek = weeks[weeks.indexOf(selectEl.value) + 1];
-  const prevSets = prevWeek ? workingSets.filter((s) => getWeekKey(s.timestamp) === prevWeek) : [];
+  const prevMonth = months[months.indexOf(selectEl.value) + 1];
+  const prevSets = prevMonth ? workingSets.filter((s) => getMonthKey(s.timestamp) === prevMonth) : [];
 
   const byExercise = new Map();
-  weekSets.forEach((s) => {
+  monthSets.forEach((s) => {
     const maxW = byExercise.get(s.exercise) || 0;
     if (s.weight > maxW) byExercise.set(s.exercise, s.weight);
   });
@@ -350,11 +628,12 @@ function renderReport() {
   detailsEl.innerHTML = [...byExercise.entries()]
     .map(([ex, topW]) => {
       const prevW = prevByExercise.get(ex);
-      let badge = '<span class="tag tag-eq">Prima sett.</span>';
+      let badge = '<span class="tag tag-eq">Primo mese</span>';
       if (prevW !== undefined) {
-        if (topW > prevW) badge = `<span class="tag tag-up">+${(topW - prevW).toFixed(1)} kg</span>`;
-        else if (topW < prevW) badge = `<span class="tag tag-down">${(topW - prevW).toFixed(1)} kg</span>`;
-        else badge = '<span class="tag tag-eq">= Stabile</span>';
+        const diff = topW - prevW;
+        if (diff > 0) badge = `<span class="tag tag-up">+${diff.toFixed(1)} kg</span>`;
+        else if (diff < 0) badge = `<span class="tag tag-down">${diff.toFixed(1)} kg</span>`;
+        else badge = '<span class="tag tag-eq">= Invariato</span>';
       }
       return `
         <div class="set-item">
@@ -408,6 +687,8 @@ function refreshAllViews() {
   renderExerciseSuggestions();
   renderCurrentSession();
   renderReport();
+  renderDayReport();
+  renderSettings();
 }
 
 function setMenuOpen(isOpen) {
@@ -421,15 +702,28 @@ function setMenuOpen(isOpen) {
   toggleBtn.setAttribute('aria-expanded', String(isOpen));
 }
 
-function switchView(targetId) {
+function switchView(targetId, persist = true) {
+  const validViews = ['view-log', 'view-report', 'view-day-report', 'view-backup', 'view-settings'];
+  const resolvedId = validViews.includes(targetId) ? targetId : 'view-log';
+  const activeMenuTarget = resolvedId === 'view-day-report' ? 'view-report' : resolvedId;
+
+  if (persist) {
+    localStorage.setItem(ACTIVE_VIEW_KEY, resolvedId);
+  }
+
   document.querySelectorAll('#hamburgerMenu button[data-target]').forEach((b) => {
-    b.classList.toggle('active', b.dataset.target === targetId);
+    b.classList.toggle('active', b.dataset.target === activeMenuTarget);
   });
   document.querySelectorAll('.view').forEach((v) => {
-    v.classList.toggle('active', v.id === targetId);
+    v.classList.toggle('active', v.id === resolvedId);
   });
   setMenuOpen(false);
   refreshAllViews();
+}
+
+function restoreSavedView() {
+  const savedView = localStorage.getItem(ACTIVE_VIEW_KEY) || 'view-log';
+  switchView(savedView, false);
 }
 
 function bindEvents() {
@@ -466,16 +760,26 @@ function bindEvents() {
     closeActiveBlock();
   });
 
-  document.getElementById('weekSelect')?.addEventListener('change', renderReport);
+  document.getElementById('monthSelect')?.addEventListener('change', renderReport);
+  document.getElementById('btnBackToReport')?.addEventListener('click', () => {
+    switchView('view-report');
+  });
+  document.getElementById('daySessionSelect')?.addEventListener('change', renderDayReport);
+
   document.getElementById('btnExport')?.addEventListener('click', exportJSON);
   document.getElementById('btnImportTrigger')?.addEventListener('click', () => {
     document.getElementById('importFile')?.click();
   });
   document.getElementById('importFile')?.addEventListener('change', handleImportFile);
+
+  document.getElementById('weeklyFrequencyInput')?.addEventListener('input', handleFrequencyChange);
+  document.getElementById('weeklyFrequencyInput')?.addEventListener('change', handleFrequencyChange);
+  document.getElementById('btnSaveSettings')?.addEventListener('click', handleSaveSettings);
 }
 
 window.addEventListener('DOMContentLoaded', () => {
   bindEvents();
+  restoreSavedView();
   openDB(() => {
     refreshAllViews();
   });
