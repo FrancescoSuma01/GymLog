@@ -10,7 +10,8 @@
     {
       "src": "./icon.png",
       "sizes": "491x508",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
     }
   ]
 }
